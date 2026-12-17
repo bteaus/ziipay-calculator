@@ -197,7 +197,7 @@ if (sessionStorage.getItem(SESSION_KEY) === '1') {
   <div class="logo">Z</div>
   <div>
     <h1>ZiiPay Payment Cost Calculator</h1>
-    <p>Actual post-reform data · Adyen &amp; MX51 Oct–Nov 2026</p>
+    <p>Actual data · AU Adyen &amp; MX51 Oct–Nov 2026 · NZ MX51 Sep–Nov 2026 · UK Adyen Nov–Dec 2026</p>
   </div>
 </header>
 
@@ -208,6 +208,14 @@ if (sessionStorage.getItem(SESSION_KEY) === '1') {
   <div class="panel">
     <div class="ph"><span class="dot" style="background:var(--navy)"></span>Merchant</div>
     <div class="pb">
+      <div class="field">
+        <label>Market</label>
+        <div class="seg" id="markets">
+          <button class="sb on" onclick="setMkt('au',this)">Australia</button>
+          <button class="sb" onclick="setMkt('nz',this)">New Zealand</button>
+          <button class="sb" onclick="setMkt('uk',this)">United Kingdom</button>
+        </div>
+      </div>
       <div class="field">
         <label>Quick preset</label>
         <div class="seg" id="presets">
@@ -246,6 +254,16 @@ if (sessionStorage.getItem(SESSION_KEY) === '1') {
           <button class="sb" onclick="setCh('retail',this)">Retail wholesale</button>
         </div>
       </div>
+      <div id="ttp-row">
+        <hr class="dv">
+        <div class="trow">
+          <div>
+            <div class="tlbl">Adyen — Tap to Pay (SoftPOS)</div>
+            <div class="tsub" id="ttp-sub">+$0.02 per transaction on Adyen IPP</div>
+          </div>
+          <label class="tog"><input type="checkbox" id="ttp" onchange="calc()"><span class="tsl"></span></label>
+        </div>
+      </div>
       <div id="retail-opts" style="display:none;">
         <hr class="dv">
         <div class="trow">
@@ -270,6 +288,20 @@ if (sessionStorage.getItem(SESSION_KEY) === '1') {
     <div class="ph"><span class="dot" style="background:var(--adyen)"></span>Commission (MSF)</div>
     <div class="pb">
       <!-- IPP/Retail slider -->
+      <div id="uk-opts" style="display:none;">
+        <div class="field">
+          <label>EEA card share <span id="ve" style="font-weight:700">9%</span></label>
+          <input type="range" id="eea" min="0" max="40" step="1" value="9" oninput="calc()">
+        </div>
+        <div class="field">
+          <label>UK pricing — % of ticket + pence per transaction</label>
+          <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;align-items:center;font-size:12px;">
+            <span>UK domestic</span><input type="number" id="ukd_p" value="0.50" step="0.05" min="0" oninput="calc()"><input type="number" id="ukd_f" value="5" step="1" min="0" oninput="calc()">
+            <span>EEA</span><input type="number" id="uke_p" value="0.65" step="0.05" min="0" oninput="calc()"><input type="number" id="uke_f" value="5" step="1" min="0" oninput="calc()">
+            <span>International</span><input type="number" id="uki_p" value="1.25" step="0.05" min="0" oninput="calc()"><input type="number" id="uki_f" value="10" step="1" min="0" oninput="calc()">
+          </div>
+        </div>
+      </div>
       <div id="msf-slider-row">
         <label>Merchant MSF rate (incl. GST) — <span style="font-family:var(--mono);font-weight:700" id="msf-display">1.20%</span></label>
         <div class="slider-wrap" style="margin-top:6px;">
@@ -366,6 +398,14 @@ if (sessionStorage.getItem(SESSION_KEY) === '1') {
         </div>
       </div>
 
+      <div class="zg" id="nz-term" style="display:none;">
+        <h4>MX51 terminal integration fee / month (NZ)</h4>
+        <div class="drow">
+          <div><div class="dlbl"><label style="cursor:pointer"><input type="checkbox" id="ntf" checked onchange="calc()"> MX51 terminal</label></div><div class="dprice">NZ$20.90/terminal/m</div></div>
+          <input type="number" class="dqty" id="ntq" value="1" min="0" max="20" oninput="calc()">
+        </div>
+      </div>
+
       <div class="zsum" id="zsum"></div>
 
     </div>
@@ -373,7 +413,7 @@ if (sessionStorage.getItem(SESSION_KEY) === '1') {
 </div>
 
 </div><!-- end .page -->
-<footer>ZiiPay internal use · Dec 2026 · MX51 markup 15bps · Adyen markup 14bps · Refresh quarterly</footer>
+<footer>ZiiPay internal use · Dec 2026 · MX51 markup 15bps (NZ 23bps) · Adyen markup 14bps · Refresh quarterly</footer>
 
 <script>
 // ══ Rate tables ═══════════════════════════════════════════
@@ -413,11 +453,18 @@ const T_MX51 = [
 const T_INTL_AI = [{max:25,r:3.43},{max:50,r:3.13},{max:100,r:3.04},{max:9999,r:3.01}];
 const T_INTL_AE = [{max:25,r:3.98},{max:50,r:3.36},{max:100,r:3.22},{max:9999,r:3.13}];
 const T_INTL_M = [{max:25,r:3.80},{max:50,r:3.22},{max:100,r:3.05},{max:9999,r:2.94}];
+// NZ MX51 Visa/MC IC+Scheme, Sep–Nov 2026 actuals: % of volume + cents per txn
+const NZ_D={p:.305,c:4.05}, NZ_I={p:1.431,c:19.6}, MK_NZ=.230;
+const NZ_TERM=20.90, TTP=.02;
+// UK Adyen IPP Visa/MC IC+Scheme by card origin, 5 Nov–16 Dec 2026 settlement actuals (7,132 txns): % of ticket + pence per txn
+const UK_C={uk:{n:'UK domestic',p:.314,c:0},eea:{n:'EEA',p:.399,c:0},intl:{n:'International',p:.951,c:9.9}};
+const UK_PROC=2.03, UK_TTP=1.01;   // A$0.04 and A$0.02 per txn in pence
 const MK_A=.140,MK_M=.150,PROC=.04,PROC_E=.09,RETAIL_MX51=.52,RETAIL_ANZ=.50,RETAIL_T0=.04,RETAIL_AMEX=.05;
 const AOV_OPTS=[5,10,12,15,18,20,22,25,28,30,32,35,38,40,42,45,50,55,60,70,80,90,100,150,200,300];
 
 // ══ State ══════════════════════════════════════════════════
-let ch='ipp', aov=12, msf=1.20, lAmt=125, cAmt=69, selProv=null;
+let ch='ipp', aov=12, msf=1.20, lAmt=125, cAmt=69, selProv=null, mkt='au';
+const gst=()=>mkt==='nz'?1.15:1.1;
 
 const PRESETS={
   cafe:      {t:50000, a:12, i:5,  c:'ipp',    m:1.20},
@@ -442,6 +489,25 @@ function setAov(v,b){
 function onMsfSlide(){
   msf=parseFloat(document.getElementById('msf-slider').value);
   document.getElementById('msf-display').textContent=msf.toFixed(2)+'%';
+  calc();
+}
+
+// ══ Market ═════════════════════════════════════════════════
+function setMkt(m,b){
+  mkt=m; selProv=null;
+  document.querySelectorAll('#markets .sb').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+  const cb=document.querySelectorAll('#channels .sb');
+  cb.forEach((x,i)=>{x.style.display=(m!=='au'&&i>0)?'none':'';});
+  // NZ: hardware leasing not offered yet -> default None; AU default $125
+  lAmt=(m==='au')?125:0;
+  cAmt=(m==='uk')?0:69;
+  document.querySelectorAll('#c-btns .sb').forEach((x,i)=>x.classList.toggle('on',i===(m==='uk'?2:0)));
+  document.getElementById('intl').value=(m==='uk')?12:5;
+  document.getElementById('lc').value='';
+  document.querySelectorAll('#l-btns .sb').forEach((x,i)=>x.classList.toggle('on',i===(m==='au'?0:2)));
+  document.getElementById('nz-term').style.display=(m==='nz')?'block':'none';
+  if(m!=='au'&&ch!=='ipp'&&cb.length){ setCh('ipp',cb[0]); return; }
   calc();
 }
 
@@ -485,7 +551,7 @@ function loadPreset(k,b){
   document.getElementById('intl').value=p.i;
   aov=p.a; msf=p.m;
   initAov();
-  ch=p.c; selProv=null;
+  ch=(mkt!=='au')?'ipp':p.c; selProv=null;
   document.querySelectorAll('#channels .sb').forEach((x,i)=>
     x.classList.toggle('on',['ipp','ecom','retail'][i]===ch));
   document.getElementById('ecom-msf').style.display=(ch==='ecom')?'block':'none';
@@ -500,13 +566,20 @@ function loadPreset(k,b){
 // ══ Helpers ════════════════════════════════════════════════
 const lu=(t,v)=>t.find(r=>v<=r.max)||t[t.length-1];
 const pct=n=>n.toFixed(3)+'%';
-const dlrf=n=>{const a=Math.abs(n);return '$'+Math.round(a).toLocaleString();}
-function fmtT(n){if(n>=1000)return '$'+(n/1000).toFixed(0)+'k';return '$'+n;}
+const cur=()=>mkt==='uk'?'£':'$';
+const dlrf=n=>{const a=Math.abs(n);return cur()+Math.round(a).toLocaleString();}
+function fmtT(n){if(n>=1000)return cur()+(n/1000).toFixed(0)+'k';return cur()+n;}
 const pc=n=>n>50?'g':n>0?'a':'r';
 
 // ══ Cost compute ═══════════════════════════════════════════
 function costs(turnover,intlPct){
   const dSh=(100-intlPct)/100, iSh=intlPct/100;
+  if(mkt==='nz'){
+    const d_ic=NZ_D.p+NZ_D.c/aov, i_ic=NZ_I.p+NZ_I.c/aov;
+    const dT=d_ic+MK_NZ, iT=i_ic+MK_NZ, tot=dSh*dT+iSh*iT;
+    return [{key:'mn',name:'MX51 NZ',color:'#145E4A',dom_ic:d_ic,dom_mk:MK_NZ,dom_proc:0,dom_tot:dT,intl_ic:i_ic,intl_tot:iT,total:tot,monthly:turnover*tot/100,
+      note:'Amounts in NZ$ · Visa/Mastercard · terminal fee counted on the right, not in the rate'}];
+  }
 
   if(ch==='retail'){
     const t0On=document.getElementById('rt0')?.checked||false;
@@ -537,14 +610,15 @@ function costs(turnover,intlPct){
   }
   // IPP
   const iR=lu(T_INTL_AI,aov).r, iRM=lu(T_INTL_M,aov).r;
-  const a_dic=lu(T_IPP,aov).r,a_proc=(PROC/aov)*100;
+  const ttp=(document.getElementById('ttp')?.checked)?TTP:0;
+  const a_dic=lu(T_IPP,aov).r,a_proc=((PROC+ttp)/aov)*100;
   const a_dT=a_dic+MK_A+a_proc,a_iT=iR+MK_A+a_proc;
   const a_tot=dSh*a_dT+iSh*a_iT;
   const m_dic=lu(T_MX51,aov).r;
   const m_dT=m_dic+MK_M,m_iT=iRM+MK_M;
   const m_tot=dSh*m_dT+iSh*m_iT;
   return [
-    {key:'ai',name:'Adyen IPP',color:'#533AB7',dom_ic:a_dic,dom_mk:MK_A,dom_proc:a_proc,proc_fee:PROC,dom_tot:a_dT,intl_ic:iR,intl_tot:a_iT,total:a_tot,monthly:turnover*a_tot/100},
+    {key:'ai',name:'Adyen IPP',color:'#533AB7',dom_ic:a_dic,dom_mk:MK_A,dom_proc:a_proc,proc_fee:PROC+ttp,dom_tot:a_dT,intl_ic:iR,intl_tot:a_iT,total:a_tot,monthly:turnover*a_tot/100},
     {key:'mi',name:'MX51',     color:'#145E4A',dom_ic:m_dic,dom_mk:MK_M,dom_proc:0,     dom_tot:m_dT,intl_ic:iRM,intl_tot:m_iT,total:m_tot,monthly:turnover*m_tot/100},
   ];
 }
@@ -556,7 +630,7 @@ function commission(turnover,bestMonthly){
     const msf_ex=ep/1.1, flat=(turnover/aov)*ef/1.1, rev=turnover*msf_ex/100+flat;
     return {msf_ex,flat_ex:flat,ep,ef,rev,gross:rev-bestMonthly};
   }
-  const msf_ex=msf/1.1;
+  const msf_ex=msf/gst();
   const rev=turnover*msf_ex/100;
   return {msf_ex,flat_ex:0,rev,gross:rev-bestMonthly};
 }
@@ -568,7 +642,8 @@ function ziiCost(){
            +(parseInt(document.getElementById('d660').value)||0)*29
            +(parseInt(document.getElementById('dams').value)||0)*29
            +(parseInt(document.getElementById('ds1f').value)||0)*35;
-  return {leasing:lAmt,core:cAmt,oth,dev,total:lAmt+cAmt+oth+dev};
+  const term=(mkt==='nz'&&document.getElementById('ntf').checked)?(parseInt(document.getElementById('ntq').value)||0)*NZ_TERM:0;
+  return {leasing:lAmt,core:cAmt,oth,dev,term,total:lAmt+cAmt+oth+dev+term};
 }
 
 // ══ Provider selection ═════════════════════════════════════
@@ -578,13 +653,77 @@ function selectProv(k){
 }
 
 // ══ Main ══════════════════════════════════════════════════
+// ══ UK (Adyen IPP, priced per card origin) ═══════════════════
+function ukModel(turnover,intlPct,eeaPct){
+  const g=id=>parseFloat(document.getElementById(id).value)||0;
+  const ttp=document.getElementById('ttp').checked?UK_TTP:0, fix=UK_PROC+ttp;
+  const sh={eea:Math.min(eeaPct,100)/100, intl:Math.min(intlPct,100)/100}; sh.uk=Math.max(1-sh.eea-sh.intl,0);
+  const q={uk:{p:g('ukd_p'),f:g('ukd_f')},eea:{p:g('uke_p'),f:g('uke_f')},intl:{p:g('uki_p'),f:g('uki_f')}};
+  const rows=['uk','eea','intl'].map(k=>{
+    const c=UK_C[k], costPct=c.p+MK_A+(c.c+fix)/aov, revPct=q[k].p+q[k].f/aov;
+    return {k,name:c.n,share:sh[k],ics:c.p+c.c/aov,costPct,revPct,marginP:(revPct-costPct)*aov,quote:`${q[k].p.toFixed(2)}% + ${q[k].f}p`,
+      vol:turnover*sh[k],cost:turnover*sh[k]*costPct/100,rev:turnover*sh[k]*revPct/100};
+  });
+  const cost=rows.reduce((a,r)=>a+r.cost,0), rev=rows.reduce((a,r)=>a+r.rev,0);
+  return {rows,cost,rev,gross:rev-cost,costPct:cost/turnover*100,fix,ttp};
+}
+function calcUK(turnover,intlPct){
+  const eeaPct=parseInt(document.getElementById('eea').value)||0;
+  document.getElementById('ve').textContent=eeaPct+'%';
+  const m=ukModel(turnover,intlPct,eeaPct), col='#533AB7';
+  document.getElementById('cards').style.gridTemplateColumns='1fr';
+  document.getElementById('cards').innerHTML=`<div class="pcard best" style="border-color:${col}">
+      <div class="pname" style="color:${col}">Adyen IPP UK</div>
+      <div class="prate" style="color:${col}">${pct(m.costPct)}</div>
+      <div class="psub">${dlrf(m.cost)}/mo · ${dlrf(m.cost*12)}/yr · blended at AOV £${aov}</div>
+      <div class="plines">
+        ${m.rows.map(r=>`<span>${r.name} (${(r.share*100).toFixed(0)}%): IC+Scheme ${pct(r.ics)} → all-in ${pct(r.costPct)}</span>`).join('')}
+        <span>Markup: ${pct(MK_A)} · per-txn fees: ${m.fix.toFixed(1)}p${m.ttp?' (incl. Tap to Pay)':''}</span>
+        <span style="font-size:9px;color:var(--light)">Amounts in £ · Visa/Mastercard · rates taken as quoted, no VAT deducted</span>
+      </div></div>`;
+  document.getElementById('breakdown').innerHTML=`
+    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--light);margin-bottom:9px;">Margin per transaction at AOV £${aov}</div>
+    <table style="width:100%;font-size:11px;border-collapse:collapse;">
+      <tr style="color:var(--slate);text-align:right"><th style="text-align:left">Card</th><th>Quote</th><th>Revenue</th><th>Cost</th><th>Margin / txn</th></tr>
+      ${m.rows.map(r=>`<tr style="text-align:right;border-top:1px solid var(--border)"><td style="text-align:left;padding:4px 0">${r.name}</td><td>${r.quote}</td><td>${(r.revPct*aov).toFixed(1)}p</td><td>${(r.costPct*aov).toFixed(1)}p</td>
+        <td style="font-weight:700;color:${r.marginP>=0?'var(--green,#1D9E75)':'var(--red)'}">${r.marginP<0?'−':''}${Math.abs(r.marginP).toFixed(1)}p</td></tr>`).join('')}
+    </table>`;
+  const zii=ziiCost(), net=m.gross-zii.total;
+  document.getElementById('profit').innerHTML=`<div class="pbox">
+    <div class="prow"><span class="pl">Fee revenue / mo</span><span class="pv">${dlrf(m.rev)}</span></div>
+    <div class="prow"><span class="pl">Processing cost (Adyen IPP UK)</span><span class="pv r">− ${dlrf(m.cost)}</span></div>
+    <div class="prow sep big"><span class="pl">Gross commission / mo</span><span class="pv ${pc(m.gross)}">${m.gross<0?'−\u202f':''}${dlrf(m.gross)}</span></div>
+    ${zii.total>0?`<div class="prow" style="margin-top:6px"><span class="pl">Zii cost relief</span><span class="pv r">− ${dlrf(zii.total)}</span></div>`:''}
+    <div class="prow${zii.total>0?' sep':''} big"><span class="pl">Net profit / mo</span><span class="pv ${pc(net)}">${net<0?'−\u202f':''}${dlrf(net)}</span></div>
+    <div class="prow"><span class="pl">Net profit / yr</span><span class="pv ${pc(net)}">${net<0?'−\u202f':''}${dlrf(net*12)}</span></div>
+    <div class="prow"><span class="pl">Net margin on turnover</span><span class="pv ${pc(net)}">${(net/turnover*100).toFixed(2)}%</span></div>
+  </div>`;
+  document.getElementById('zsum').innerHTML=`
+    <div class="zsrow"><span class="zsl">Leasing</span><span class="zsv">${dlrf(zii.leasing)}</span></div>
+    <div class="zsrow"><span class="zsl">Core subscription</span><span class="zsv">${dlrf(zii.core)}</span></div>
+    ${zii.oth?`<div class="zsrow"><span class="zsl">Other subscriptions</span><span class="zsv">${dlrf(zii.oth)}</span></div>`:''}
+    ${zii.dev?`<div class="zsrow"><span class="zsl">Devices</span><span class="zsv">${dlrf(zii.dev)}</span></div>`:''}
+    <div class="zsrow big" style="border-top:1px solid rgba(255,255,255,.2);margin-top:4px;padding-top:8px;"><span class="zsl">Total Zii relief / mo</span><span class="zsv" style="color:#F5C542">${dlrf(zii.total)}</span></div>
+    <div class="zsrow"><span class="zsl">Net profit after Zii / mo</span><span class="zsv" style="color:${net>=0?'#4AE0A0':'#FF7A6B'}">${net<0?'−\u202f':''}${dlrf(net)}</span></div>`;
+  const hs=[`<strong>UK cost basis:</strong> 7,132 card-present transactions, 5 Nov–16 Dec 2026, 4 stores. Default card mix is the UK stores' actual mix (UK 79% / EEA 9% / international 12%); it ranges from 0% to 34% non-UK by store.`];
+  const i=m.rows[2]; if(i.marginP<0) hs.push(`<strong>International cards lose money at this ticket size:</strong> their scheme fees include about 10p per transaction on top of the percentage.`);
+  hs.push(`Zii cost relief defaults to none for the UK — enter the UK subscription and terminal rental (£15 or £19) being waived in the fields on the right.`);
+  if(net<0) hs.push(`<strong>Net profit is negative.</strong> Consider higher rates or less cost relief for this merchant.`);
+  document.getElementById('hints').innerHTML=hs.map(h=>`<div>${h}</div>`).join('');
+}
+
 function calc(){
   const turnover=parseInt(document.getElementById('turnover').value);
   const intlPct =parseInt(document.getElementById('intl').value);
 
+  document.getElementById('ttp-row').style.display=((mkt==='au'&&ch==='ipp')||mkt==='uk')?'block':'none';
+  document.getElementById('ttp-sub').textContent=mkt==='uk'?'+1.0p per transaction (A$0.02)':'+$0.02 per transaction on Adyen IPP';
+  document.getElementById('uk-opts').style.display=mkt==='uk'?'block':'none';
+  document.getElementById('msf-slider-row').style.display=(mkt==='uk'||ch==='ecom')?'none':'block';
   document.getElementById('vt').textContent=fmtT(turnover);
   document.getElementById('vi').textContent=intlPct+'%';
 
+  if(mkt==='uk'){ calcUK(turnover,intlPct); return; }
   const pvs=costs(turnover,intlPct);
   if(ch!=='retail') pvs.sort((a,b)=>a.monthly-b.monthly);
   const cheapest=[...pvs].sort((a,b)=>a.monthly-b.monthly)[0];
@@ -642,7 +781,7 @@ function calc(){
   const zii =ziiCost();
   const net =comm.gross-zii.total;
 
-  const msfLabel=ch==='ecom'?`${comm.ep.toFixed(2)}% + $${comm.ef.toFixed(2)}/order, incl. GST`:`${msf.toFixed(2)}% incl. GST (${(msf/1.1).toFixed(3)}% excl.)`;
+  const msfLabel=ch==='ecom'?`${comm.ep.toFixed(2)}% + $${comm.ef.toFixed(2)}/order, incl. GST`:`${msf.toFixed(2)}% incl. GST (${(msf/gst()).toFixed(3)}% excl.)`;
 
   document.getElementById('profit').innerHTML=`<div class="pbox">
     <div class="prow"><span class="pl">MSF to merchant</span><span class="pv">${msfLabel}</span></div>
@@ -650,7 +789,7 @@ function calc(){
     <div class="prow"><span class="pl">Processing cost (${best.name})</span><span class="pv r">− ${dlrf(best.monthly)}</span></div>
     <div class="prow sep big"><span class="pl">Gross commission / mo</span><span class="pv ${pc(comm.gross)}">${dlrf(comm.gross)}</span></div>
     ${zii.total>0?`
-    <div class="prow" style="margin-top:6px"><span class="pl">Zii cost relief</span><span class="pv r">− ${dlrf(zii.total)}</span></div>`:''}
+    <div class="prow" style="margin-top:6px"><span class="pl">${zii.term?"Zii cost relief + MX51 terminal fee":"Zii cost relief"}</span><span class="pv r">− ${dlrf(zii.total)}</span></div>`:''}
     <div class="prow${zii.total>0?' sep':''} big"><span class="pl">Net profit / mo</span><span class="pv ${pc(net)}">${net<0?'−\u202f':''}${dlrf(net)}</span></div>
     <div class="prow"><span class="pl">Net profit / yr</span><span class="pv ${pc(net)}">${net<0?'−\u202f':''}${dlrf(net*12)}</span></div>
     <div class="prow"><span class="pl">Net margin on turnover</span><span class="pv ${pc(net)}">${(net/turnover*100).toFixed(2)}%</span></div>
@@ -662,8 +801,9 @@ function calc(){
     <div class="zsrow"><span class="zsl">Core subscription</span><span class="zsv">${dlrf(zii.core)}</span></div>
     ${zii.oth?`<div class="zsrow"><span class="zsl">Other subscriptions</span><span class="zsv">${dlrf(zii.oth)}</span></div>`:''}
     ${zii.dev?`<div class="zsrow"><span class="zsl">Devices</span><span class="zsv">${dlrf(zii.dev)}</span></div>`:''}
+    ${zii.term?`<div class="zsrow"><span class="zsl">MX51 terminal fee</span><span class="zsv">${dlrf(zii.term)}</span></div>`:''}
     <div class="zsrow big" style="border-top:1px solid rgba(255,255,255,.2);margin-top:4px;padding-top:8px;">
-      <span class="zsl">Total Zii relief / mo</span>
+      <span class="zsl">${zii.term?'Total Zii relief + terminal fee / mo':'Total Zii relief / mo'}</span>
       <span class="zsv" style="color:#F5C542">${dlrf(zii.total)}</span>
     </div>
     <div class="zsrow">
@@ -673,10 +813,11 @@ function calc(){
 
   // ── Hints
   const hs=[];
-  if(aov<35&&ch==='ipp') hs.push(`<strong>Low AOV ($${aov}):</strong> Adyen's $0.04/txn fee is proportionally large at this ticket size. MX51 (15bps markup, no per-txn fee) is cheaper.`);
-  if(aov>=100&&ch==='ipp') hs.push(`<strong>AOV $${aov}:</strong> Adyen IPP (14bps + $0.04/txn) and MX51 (15bps) are close at high ticket sizes.`);
+  if(aov<35&&ch==='ipp'&&mkt==='au') hs.push(`<strong>Low AOV ($${aov}):</strong> Adyen's $0.04/txn fee is proportionally large at this ticket size. MX51 (15bps markup, no per-txn fee) is cheaper.`);
+  if(aov>=100&&ch==='ipp'&&mkt==='au') hs.push(`<strong>AOV $${aov}:</strong> Adyen IPP (14bps + $0.04/txn) and MX51 (15bps) are close at high ticket sizes.`);
   if(ch==='ecom') hs.push(`<strong>Ecom:</strong> fixed costs are about $0.15 per order on average (scheme ≈ $0.06, transaction $0.04, Revenue Protect $0.05). Price small orders with a per-order fee.`);
   if(intlPct>=15) hs.push(`<strong>High intl card share (${intlPct}%):</strong> International IC+Scheme is ${pct(best.intl_ic)} — well above domestic. Consider a premium pricing tier.`);
+  if(mkt==='nz') hs.push(`<strong>NZ data is thin:</strong> 4 merchants, Sep–Nov 2026, mostly AOV $15–25. Costs outside that range are extrapolated. MSF is divided by 1.15 (NZ GST). Zii cost relief on the right uses AU amounts.`);
   if(net<0) hs.push(`<strong>Net profit is negative.</strong> Consider a higher MSF rate or reduce Zii cost relief for this merchant.`);
   document.getElementById('hints').innerHTML=hs.length
     ?hs.map(h=>`<div>${h}</div>`).join('')
